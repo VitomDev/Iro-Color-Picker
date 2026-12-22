@@ -237,7 +237,13 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             SetCursor(LoadCursorW(nullptr, IDC_CROSS));
             return TRUE;
         case WM_MOUSEMOVE:
-            if (!overlay->pressed) MoveTo(window, *overlay, {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+            if (!overlay->pressed) {
+                MoveTo(window, *overlay, {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+            } else if ((wParam & MK_LBUTTON) == 0) {
+                // The release never arrived (the lock screen took it): done all the same.
+                overlay->Finish(overlay->pressed, window);
+                ReleaseCapture();
+            }
             return 0;
         case WM_LBUTTONDOWN:
             MoveTo(window, *overlay, {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});

@@ -28,6 +28,7 @@ target_link_libraries(irocore PUBLIC user32 advapi32 shell32 ole32)
 
 add_executable(Iro WIN32
     src/app/colors_window.cpp
+    src/app/key_guard.cpp
     src/app/main.cpp
     src/app/picker_overlay.cpp
     src/app/screen_capture.cpp
@@ -42,5 +43,5 @@ set_source_files_properties(src/app/Iro.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_SO
 # The manifest is embedded through Iro.rc.
 target_link_options(Iro PRIVATE /MANIFEST:NO)
 
-add_executable(IroTests tests/tests.cpp src/app/screen_capture.cpp src/app/picker_overlay.cpp src/app/theme.cpp)
+add_executable(IroTests tests/tests.cpp src/app/key_guard.cpp src/app/screen_capture.cpp src/app/picker_overlay.cpp src/app/theme.cpp)
 target_link_libraries(IroTests PRIVATE irocore gdi32 comctl32 dwmapi uxtheme shcore)

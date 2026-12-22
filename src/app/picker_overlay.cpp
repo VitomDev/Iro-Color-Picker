@@ -1,5 +1,6 @@
 #include "app/picker_overlay.h"
 
+#include "app/key_guard.h"
 #include "app/theme.h"
 #include "core/geometry.h"
 
@@ -35,11 +36,13 @@ struct Overlay {
     int zoom = kDefaultZoom;
     bool finished = false;
     std::optional<PickResult> result;
+    std::optional<PickResult> pressed;  // Picked with the button still down
     Theme theme = Theme::Current();
 
     void Finish(std::optional<PickResult> value, HWND window) {
         result = value;
         finished = true;
+        GuardHeldKeys();
         ShowWindow(window, SW_HIDE);
     }
 };
@@ -211,10 +214,9 @@ void MoveTo(HWND window, Overlay& overlay, POINT point) {
     InvalidateRect(window, &invalid, FALSE);
 }
 
-void Pick(HWND window, Overlay& overlay) {
+PickResult PickAtPointer(const Overlay& overlay) {
     const RECT& bounds = overlay.snapshot.bounds();
-    overlay.Finish(PickResult{PixelAt(overlay.snapshot, overlay.point), {overlay.point.x + bounds.left, overlay.point.y + bounds.top}},
-                   window);
+    return {PixelAt(overlay.snapshot, overlay.point), {overlay.point.x + bounds.left, overlay.point.y + bounds.top}};
 }
 
 LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -235,11 +237,23 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             SetCursor(LoadCursorW(nullptr, IDC_CROSS));
             return TRUE;
         case WM_MOUSEMOVE:
-            MoveTo(window, *overlay, {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+            if (!overlay->pressed) MoveTo(window, *overlay, {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
             return 0;
         case WM_LBUTTONDOWN:
             MoveTo(window, *overlay, {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
-            Pick(window, *overlay);
+            // The picker stays until the button is up: hidden any sooner, the
+            // app behind would get the release.
+            overlay->pressed = PickAtPointer(*overlay);
+            SetCapture(window);
+            return 0;
+        case WM_LBUTTONUP:
+            if (!overlay->pressed) return 0;
+            overlay->Finish(overlay->pressed, window);
+            ReleaseCapture();
+            return 0;
+        case WM_CAPTURECHANGED:
+            // Something took the mouse away: the color was picked all the same.
+            if (overlay->pressed && !overlay->finished) overlay->Finish(overlay->pressed, window);
             return 0;
         case WM_RBUTTONUP:
             overlay->Finish(std::nullopt, window);
@@ -255,12 +269,13 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             return 0;
         }
         case WM_KEYDOWN: {
+            if (overlay->pressed && wParam != VK_ESCAPE) return 0;
             const int distance = GetKeyState(VK_SHIFT) < 0 ? 10 : 1;
             POINT target = overlay->point;
             switch (wParam) {
                 case VK_ESCAPE: overlay->Finish(std::nullopt, window); return 0;
                 case VK_RETURN:
-                case VK_SPACE: Pick(window, *overlay); return 0;
+                case VK_SPACE: overlay->Finish(PickAtPointer(*overlay), window); return 0;
                 case VK_LEFT: target.x -= distance; break;
                 case VK_RIGHT: target.x += distance; break;
                 case VK_UP: target.y -= distance; break;
@@ -274,7 +289,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             return 0;
         }
         case WM_ACTIVATE:
-            if (LOWORD(wParam) == WA_INACTIVE && !overlay->finished) overlay->Finish(std::nullopt, window);
+            if (LOWORD(wParam) == WA_INACTIVE && !overlay->finished) overlay->Finish(overlay->pressed, window);
             return 0;
         case WM_DISPLAYCHANGE:
             // The frozen image no longer matches the monitors.

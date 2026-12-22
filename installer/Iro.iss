@@ -59,9 +59,10 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\Iro.exe"
 
 [Run]
 ; The usual "Launch" checkbox on the last page, checked by default. Iro
-; starts once Finish is clicked; silent upgrades start it as well.
+; starts once Finish is clicked.
 Filename: "{app}\Iro.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\Iro.exe"; Flags: nowait; Check: WizardSilent
+; Silent upgrades (Vitool Box) bring back an Iro that was running, quietly.
+Filename: "{app}\Iro.exe"; Parameters: "--background"; Flags: nowait; Check: WizardSilent and WasRunning
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\{#AppName}"
@@ -69,6 +70,7 @@ Type: filesandordirs; Name: "{localappdata}\{#AppName}"
 [Code]
 var
   IsUpgrade: Boolean;
+  IroWasRunning: Boolean;
 
 // Iro closes cleanly (tray icon, shortcuts) when its window gets WM_CLOSE.
 procedure CloseRunningIro;
@@ -78,6 +80,7 @@ var
 begin
   Window := FindWindowByClassName('IroColorPickerTray');
   if Window = 0 then Exit;
+  IroWasRunning := True;
   PostMessage(Window, 16 { WM_CLOSE }, 0, 0);
   Attempts := 0;
   while (FindWindowByClassName('IroColorPickerTray') <> 0) and (Attempts < 50) do
@@ -89,9 +92,15 @@ begin
   Sleep(300);
 end;
 
+function WasRunning: Boolean;
+begin
+  Result := IroWasRunning;
+end;
+
 function InitializeSetup: Boolean;
 begin
-  IsUpgrade := RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1');
+  // AppId starts with an escaped brace, which ExpandConstant turns back into one.
+  IsUpgrade := RegKeyExists(HKCU, ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1'));
   Result := True;
 end;
 

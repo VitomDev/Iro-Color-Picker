@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <string>
 
 namespace iro {
 
@@ -40,9 +41,10 @@ bool RecentColors::Add(const Rgb& color) {
 
     std::error_code error;
     std::filesystem::create_directories(path_.parent_path(), error);
-    // Write a temporary file first so a crash never leaves half a list.
+    // Write a temporary file first so a crash never leaves half a list. Its
+    // name is this writer's own: another one could be saving at the same time.
     std::filesystem::path temporary = path_;
-    temporary += L".tmp";
+    temporary += L"." + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetCurrentThreadId()) + L".tmp";
     std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
     for (const Rgb& c : colors) file << ToUtf8(Format(c, ColorFormat::Hex)) << '\n';
     // Closing writes what is still buffered, so a full disk only shows here.

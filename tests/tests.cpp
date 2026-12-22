@@ -303,14 +303,29 @@ TEST(RecentColorsSurviveAFileThatCannotBeRead) {
     CHECK(recents.Load().size() == 2);
 
     // Nor when the new list cannot be written, and nothing is left behind.
-    fs::path temporary = path;
-    temporary += L".tmp";
+    const auto temporaries = [&] {
+        int count = 0;
+        for (const auto& entry : fs::directory_iterator(path.parent_path())) {
+            const std::wstring name = entry.path().filename().wstring();
+            count += name.starts_with(path.filename().wstring()) && name.ends_with(L".tmp");
+        }
+        return count;
+    };
     SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_READONLY);
     const bool replaced = recents.Add({7, 8, 9});
     SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_NORMAL);
     CHECK(!replaced);
     CHECK(recents.Load().size() == 2);
-    CHECK(!fs::exists(temporary));
+    CHECK(temporaries() == 0);
+
+    // Another Iro saving at the same time has a temporary file of its own.
+    fs::path other = path;
+    other += L".tmp";
+    std::ofstream(other) << "other";
+    CHECK(recents.Add({7, 8, 9}));
+    CHECK(fs::file_size(other) == 5);
+    fs::remove(other);
+    CHECK(temporaries() == 0);
     recents.Clear();
 }
 

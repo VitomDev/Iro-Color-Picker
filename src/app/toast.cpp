@@ -80,6 +80,14 @@ void Toast::Show(const RECT& anchor, const std::wstring& text, Kind kind, COLORR
     SetTimer(window_, kHoldTimer, kHoldMilliseconds, nullptr);
 }
 
+bool Toast::Hide() {
+    if (!window_ || !IsWindowVisible(window_)) return false;
+    KillTimer(window_, kHoldTimer);
+    KillTimer(window_, kFadeTimer);
+    ShowWindow(window_, SW_HIDE);
+    return true;
+}
+
 void Toast::Paint() {
     PAINTSTRUCT paint;
     HDC dc = BeginPaint(window_, &paint);

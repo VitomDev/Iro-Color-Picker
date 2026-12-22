@@ -16,6 +16,8 @@ public:
     void Destroy();
     // With a `swatch`, a color sample replaces the icon.
     void Show(const RECT& anchor, const std::wstring& text, Kind kind, COLORREF swatch = CLR_INVALID);
+    // At once, without fading. False if it was not showing.
+    bool Hide();
 
 private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);

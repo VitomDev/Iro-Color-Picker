@@ -10,8 +10,10 @@
 #include "core/paths.h"
 
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <windowsx.h>
 
+#include <algorithm>
 #include <vector>
 
 namespace iro {
@@ -22,6 +24,8 @@ constexpr UINT WM_APP_TRAY = WM_APP + 10;
 constexpr UINT WM_APP_OPEN_SETTINGS = WM_APP + 14;
 
 constexpr int kPickHotkeyId = 1;
+constexpr UINT_PTR kPickTimer = 1;
+constexpr UINT kAfterWindowDelay = 250;  // Long enough for menus and windows to fade out
 
 enum MenuId {
     kMenuPick = 1,
@@ -37,6 +41,13 @@ constexpr size_t kMenuRecentColors = 8;
 
 // Gives memory used by a capture back to the system once Iro is idle again.
 void TrimWorkingSet() { SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1)); }
+
+// Until the screen no longer shows a window that was just hidden: the frame
+// being composed may still have it, the one after that does not.
+void WaitForComposition() {
+    DwmFlush();
+    DwmFlush();
+}
 
 // A small rounded swatch for a menu item.
 HBITMAP CreateSwatchBitmap(const Rgb& color, int size) {
@@ -80,7 +91,7 @@ bool TrayApp::Initialize(HINSTANCE instance, bool startedAtSignIn) {
     AddTrayIcon();
     EnableDarkMenus();
     if (!toast_.Create(instance) || !colorsWindow_.Create(instance, &recents_)) return false;
-    colorsWindow_.onPick = [this] { PickColor(); };
+    colorsWindow_.onPick = [this] { RequestPick(); };
 
     const std::wstring conflict = RegisterHotkey(settings_);
     if (!conflict.empty()) {
@@ -161,7 +172,9 @@ void TrayApp::ShowTrayMenu(POINT point) {
 
     // Required so the menu closes when clicking elsewhere.
     SetForegroundWindow(window_);
+    menuOpen_ = true;
     const UINT command = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, point.x, point.y, window_, nullptr);
+    menuOpen_ = false;
     DestroyMenu(menu);
     for (HBITMAP swatch : swatches) DeleteObject(swatch);
 
@@ -175,7 +188,7 @@ void TrayApp::ShowTrayMenu(POINT point) {
         return;
     }
     switch (command) {
-        case kMenuPick: PickColor(); break;
+        case kMenuPick: RequestPick(kAfterWindowDelay); break;
         case kMenuColors: colorsWindow_.Show(settings_.keepRecent); break;
         case kMenuSettings: OpenSettings(); break;
         case kMenuAutostart: ToggleAutostart(); break;
@@ -261,18 +274,30 @@ void TrayApp::Exit() {
 
 // --- Picking -----------------------------------------------------------------
 
-void TrayApp::PickColor() {
+void TrayApp::RequestPick(UINT delay) {
     // One pick at a time; repeated shortcuts while picking are ignored.
     if (pickActive_ || exiting_) return;
     pickActive_ = true;
-    // The Colors window must not end up in the capture.
-    const bool colorsWasVisible = colorsWindow_.IsVisible();
-    if (colorsWasVisible) {
-        colorsWindow_.Hide();
-        // Let the desktop repaint where the window was before the snapshot.
-        Sleep(150);
+    if (menuOpen_) {
+        // The shortcut was pressed with Iro's own menu open.
+        EndMenu();
+        delay = std::max(delay, kAfterWindowDelay);
     }
+    // The Colors window must not end up in the capture.
+    colorsWasVisible_ = colorsWindow_.IsVisible();
+    if (colorsWasVisible_) {
+        colorsWindow_.Hide();
+        delay = std::max(delay, kAfterWindowDelay);
+    }
+    if (delay == 0) {
+        PickColor();
+    } else {
+        SetTimer(window_, kPickTimer, delay, nullptr);
+    }
+}
 
+void TrayApp::PickColor() {
+    if (toast_.Hide()) WaitForComposition();
     auto snapshot = ScreenSnapshot::Capture();
     std::optional<PickResult> result;
     if (snapshot) {
@@ -282,12 +307,13 @@ void TrayApp::PickColor() {
     }
     snapshot.reset();
     pickActive_ = false;
+    if (exiting_) return;
 
     if (result) {
         if (settings_.keepRecent) recents_.Add(result->color);
         CopyColor(result->color, result->screenPoint);
     }
-    if (colorsWasVisible) {
+    if (colorsWasVisible_) {
         colorsWindow_.Show(settings_.keepRecent, result ? std::optional<Rgb>(result->color) : std::nullopt);
     }
     TrimWorkingSet();
@@ -323,13 +349,19 @@ LRESULT TrayApp::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     }
     switch (message) {
         case WM_HOTKEY:
-            PickColor();
+            RequestPick();
+            return 0;
+        case WM_TIMER:
+            if (wParam == kPickTimer) {
+                KillTimer(window_, kPickTimer);
+                PickColor();
+            }
             return 0;
         case WM_APP_TRAY:
             switch (LOWORD(lParam)) {
                 case NIN_SELECT:
                 case NIN_KEYSELECT:
-                    PickColor();
+                    RequestPick();
                     break;
                 case WM_CONTEXTMENU:
                     ShowTrayMenu({GET_X_LPARAM(wParam), GET_Y_LPARAM(wParam)});

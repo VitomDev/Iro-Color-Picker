@@ -40,6 +40,9 @@ private:
     void ToggleAutostart();
     void Exit();
 
+    // Hides Iro's own windows first; `delay` lets them fade out before the
+    // screen is frozen.
+    void RequestPick(UINT delay = 0);
     void PickColor();
     // Copies in the chosen format and confirms with a toast next to `point`.
     void CopyColor(const Rgb& color, POINT point);
@@ -51,7 +54,9 @@ private:
     Settings settings_;
     BalloonAction balloonAction_ = BalloonAction::None;
     bool settingsOpen_ = false;
-    bool pickActive_ = false;
+    bool menuOpen_ = false;
+    bool pickActive_ = false;  // Also while waiting to start
+    bool colorsWasVisible_ = false;
     bool exiting_ = false;
 
     RecentColors recents_;

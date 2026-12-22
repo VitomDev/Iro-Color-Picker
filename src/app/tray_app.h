@@ -50,6 +50,7 @@ private:
     NOTIFYICONDATAW icon_{};
     Settings settings_;
     BalloonAction balloonAction_ = BalloonAction::None;
+    bool settingsOpen_ = false;
     bool pickActive_ = false;
     bool exiting_ = false;
 

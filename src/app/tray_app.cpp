@@ -223,7 +223,12 @@ bool TrayApp::ApplySettings(const Settings& settings, bool autostart, std::wstri
 }
 
 void TrayApp::OpenSettings() {
+    if (settingsOpen_) {
+        FocusSettingsDialog();
+        return;
+    }
     if (pickActive_) return;
+    settingsOpen_ = true;
     // Pause the shortcut so it can be recorded in Settings.
     UnregisterHotKey(window_, kPickHotkeyId);
     ShowSettingsDialog(
@@ -233,6 +238,7 @@ void TrayApp::OpenSettings() {
             recents_.Clear();
             if (colorsWindow_.IsVisible()) colorsWindow_.Refresh();
         });
+    settingsOpen_ = false;
     if (!exiting_) RegisterHotkey(settings_);
     TrimWorkingSet();
 }

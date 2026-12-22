@@ -18,5 +18,7 @@ using ApplySettings = std::function<bool(const Settings& settings, bool autostar
 // `clearRecent` deletes the recent colors right away, without waiting for Save.
 void ShowSettingsDialog(HINSTANCE instance, HWND owner, const Settings& current, const ApplySettings& apply,
                         const std::function<void()>& clearRecent);
+// Brings the open Settings window, or the dialog on top of it, to the front.
+void FocusSettingsDialog();
 
 }  // namespace iro

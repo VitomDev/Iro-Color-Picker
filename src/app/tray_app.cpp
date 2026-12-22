@@ -106,6 +106,7 @@ bool TrayApp::PreTranslate(MSG& message) {
 // --- Tray icon ---------------------------------------------------------------
 
 void TrayApp::AddTrayIcon() {
+    const HICON previous = icon_.hIcon;  // Added again when Explorer restarts
     icon_ = {sizeof(icon_)};
     icon_.hWnd = window_;
     icon_.uID = 1;
@@ -116,6 +117,7 @@ void TrayApp::AddTrayIcon() {
     vitool_tray::NotifyIcon(NIM_ADD, &icon_);
     icon_.uVersion = NOTIFYICON_VERSION_4;
     vitool_tray::NotifyIcon(NIM_SETVERSION, &icon_);
+    if (previous) DestroyIcon(previous);
 }
 
 void TrayApp::ShowTrayMenu(POINT point) {

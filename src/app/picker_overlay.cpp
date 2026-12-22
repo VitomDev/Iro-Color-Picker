@@ -21,6 +21,9 @@ constexpr int kLoupeSize = 150;
 constexpr int kLoupeOffset = 24;
 constexpr int kLabelHeight = 32;
 constexpr int kLabelGap = 6;
+constexpr int kLabelPadding = 8;  // Also between the swatch and the text
+constexpr int kSwatchSize = 16;
+constexpr int kLabelFontSize = 9;
 // Screen pixels across the magnifier: odd so one sits in the middle.
 constexpr int kZoomLevels[] = {7, 9, 11, 15, 19, 25};
 constexpr int kDefaultZoom = 2;
@@ -58,34 +61,47 @@ RECT MonitorAt(const Overlay& overlay, POINT point) {
     return monitor;
 }
 
-// Magnifier and label placement: below right of the pointer, flipped when
-// that would leave the monitor.
-struct Placement {
-    RECT loupe;
-    RECT label;
-    RECT both;
-};
+// The longest text of each format, so the label does not change size at every
+// step. HEX digits differ in width: its text always fits, and is measured anyway.
+const wchar_t* WidestText(ColorFormat format) {
+    switch (format) {
+        case ColorFormat::Hex: return L"#DDDDDD";
+        case ColorFormat::Rgb: return L"rgb(255, 255, 255)";
+        case ColorFormat::Hsl: return L"hsl(359, 100%, 100%)";
+        case ColorFormat::Hsv: return L"hsv(359, 100%, 100%)";
+        case ColorFormat::Cmyk: return L"cmyk(100%, 100%, 100%, 100%)";
+        case ColorFormat::Values: return L"255, 255, 255";
+    }
+    return L"";
+}
 
-Placement Place(const Overlay& overlay, POINT point) {
+int LabelTextWidth(const Overlay& overlay, POINT point, UINT dpi) {
+    HDC dc = GetDC(nullptr);
+    HFONT font = CreateUiFont(dpi, kLabelFontSize, FW_SEMIBOLD);
+    HGDIOBJ previous = SelectObject(dc, font);
+    int width = 0;
+    for (const std::wstring& text : {std::wstring(WidestText(overlay.format)), Format(PixelAt(overlay.snapshot, point), overlay.format)}) {
+        SIZE size{};
+        GetTextExtentPoint32W(dc, text.c_str(), static_cast<int>(text.size()), &size);
+        width = std::max<int>(width, size.cx);
+    }
+    SelectObject(dc, previous);
+    DeleteObject(font);
+    ReleaseDC(nullptr, dc);
+    return width;
+}
+
+MagnifierPlacement Place(const Overlay& overlay, POINT point) {
     const UINT dpi = DpiAt(overlay, point);
     const auto scale = [dpi](int value) { return MulDiv(value, static_cast<int>(dpi), 96); };
     const int pixels = kZoomLevels[overlay.zoom];
     // A whole number of screen pixels per magnified cell keeps the grid even.
     const int size = std::max(1, scale(kLoupeSize) / pixels) * pixels;
-    const int height = size + scale(kLabelGap + kLabelHeight);
-    const RECT monitor = MonitorAt(overlay, point);
-    int x = point.x + scale(kLoupeOffset);
-    int y = point.y + scale(kLoupeOffset);
-    if (x + size > monitor.right) x = point.x - scale(kLoupeOffset) - size;
-    if (y + height > monitor.bottom) y = point.y - scale(kLoupeOffset) - height;
-    Placement placement;
-    placement.loupe = {x, y, x + size, y + size};
-    placement.label = {x, y + size + scale(kLabelGap), x + size, y + height};
-    placement.both = {x - 2, y - 2, x + size + 2, y + height + 2};
-    return placement;
+    const int label = 3 * scale(kLabelPadding) + scale(kSwatchSize) + LabelTextWidth(overlay, point, dpi);
+    return PlaceMagnifier(point, MonitorAt(overlay, point), {size, label, scale(kLabelHeight), scale(kLabelGap), scale(kLoupeOffset)});
 }
 
-void DrawLoupe(HDC dc, const Overlay& overlay, const Placement& placement) {
+void DrawLoupe(HDC dc, const Overlay& overlay, const MagnifierPlacement& placement) {
     const UINT dpi = DpiAt(overlay, overlay.point);
     const auto scale = [dpi](int value) { return MulDiv(value, static_cast<int>(dpi), 96); };
     const int pixels = kZoomLevels[overlay.zoom];
@@ -141,17 +157,17 @@ void DrawLoupe(HDC dc, const Overlay& overlay, const Placement& placement) {
     const RECT& label = placement.label;
     FillRounded(dc, label, theme.background, scale(4));
     OutlineRounded(dc, label, theme.divider, scale(4));
-    const int swatchSize = scale(16);
-    RECT swatch{label.left + scale(8), (label.top + label.bottom - swatchSize) / 2, label.left + scale(8) + swatchSize,
+    const int padding = scale(kLabelPadding), swatchSize = scale(kSwatchSize);
+    RECT swatch{label.left + padding, (label.top + label.bottom - swatchSize) / 2, label.left + padding + swatchSize,
                 (label.top + label.bottom + swatchSize) / 2};
     FillRounded(dc, swatch, color.ToColorRef(), scale(3));
     OutlineRounded(dc, swatch, theme.divider, scale(3));
-    HFONT font = CreateUiFont(dpi, 9, FW_SEMIBOLD);
+    HFONT font = CreateUiFont(dpi, kLabelFontSize, FW_SEMIBOLD);
     HGDIOBJ previousFont = SelectObject(dc, font);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, theme.text);
     const std::wstring text = Format(color, overlay.format);
-    RECT textRect{swatch.right + scale(8), label.top, label.right - scale(6), label.bottom};
+    RECT textRect{swatch.right + padding, label.top, label.right - padding, label.bottom};
     DrawTextW(dc, text.c_str(), -1, &textRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     SelectObject(dc, previousFont);
     DeleteObject(font);

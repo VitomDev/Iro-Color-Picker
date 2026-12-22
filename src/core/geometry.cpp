@@ -27,4 +27,24 @@ RECT SnapshotToScreen(const RECT& rect, const RECT& virtualScreen) {
             rect.right + virtualScreen.left, rect.bottom + virtualScreen.top};
 }
 
+MagnifierPlacement PlaceMagnifier(POINT point, const RECT& monitor, const MagnifierSize& size) {
+    constexpr int kBorder = 2;
+    const int width = std::max(size.loupe, size.labelWidth);
+    const int height = size.loupe + size.gap + size.labelHeight;
+    int x = point.x + size.offset;
+    int y = point.y + size.offset;
+    int loupeX = x;
+    if (x + width + kBorder > monitor.right) {
+        // Both stay next to the pointer, on its left.
+        x = point.x - size.offset - width;
+        loupeX = x + width - size.loupe;
+    }
+    if (y + height + kBorder > monitor.bottom) y = point.y - size.offset - height;
+    MagnifierPlacement placement;
+    placement.loupe = {loupeX, y, loupeX + size.loupe, y + size.loupe};
+    placement.label = {x, y + size.loupe + size.gap, x + width, y + height};
+    placement.both = {x - kBorder, y - kBorder, x + width + kBorder, y + height + kBorder};
+    return placement;
+}
+
 }  // namespace iro

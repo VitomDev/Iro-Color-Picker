@@ -18,6 +18,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -109,6 +110,27 @@ TEST(NegativeVirtualScreenCoordinatesMapToTheSnapshot) {
     CHECK(primary.x == 1920 && primary.y == 400);
     const RECT onScreen = SnapshotToScreen(RECT{100, 50, 300, 120}, virtualScreen);
     CHECK(onScreen.left == -1820 && onScreen.top == -350 && onScreen.right == -1620 && onScreen.bottom == -280);
+}
+
+TEST(MagnifierStaysOnTheMonitorNextToThePointer) {
+    const RECT monitor{100, 50, 2020, 1130};
+    for (const int labelWidth : {90, 230}) {  // Narrower and wider than the magnifier
+        const MagnifierSize size{147, labelWidth, 32, 6, 24};
+        for (int y = monitor.top; y < monitor.bottom; y += 7) {
+            for (int x = monitor.left; x < monitor.right; ++x) {
+                const MagnifierPlacement placement = PlaceMagnifier({x, y}, monitor, size);
+                RECT inside, all;
+                CHECK(IntersectRect(&inside, &placement.both, &monitor) && EqualRect(&inside, &placement.both));
+                UnionRect(&all, &placement.loupe, &placement.label);
+                InflateRect(&all, 2, 2);  // The borders
+                CHECK(EqualRect(&all, &placement.both));
+                CHECK(placement.label.right - placement.label.left == std::max(147, labelWidth));
+                // Never over the pointer, and the magnifier at the same distance on either side.
+                CHECK(!PtInRect(&placement.both, {x, y}));
+                CHECK(placement.loupe.left == x + 24 || placement.loupe.right == x - 24);
+            }
+        }
+    }
 }
 
 TEST(CropCopiesTheRightPixelsAndClamps) {

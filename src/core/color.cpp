@@ -2,26 +2,29 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace iro {
 
 namespace {
 
-int Percent(double fraction) { return static_cast<int>(std::lround(fraction * 100)); }
+// Integers only: with floating point, values halfway between two percents
+// or degrees went up or down by chance. Here they always go up.
+int Percent(int part, int whole) { return (200 * part + whole) / (2 * whole); }
 
 // Hue shared by HSL and HSV, in degrees.
-int Hue(double r, double g, double b, double max, double delta) {
+int Hue(int r, int g, int b, int max, int delta) {
     if (delta == 0) return 0;
-    double hue;
+    int hue;  // In degrees, times delta
     if (max == r) {
-        hue = std::fmod((g - b) / delta, 6.0);
+        hue = 60 * (g - b);
     } else if (max == g) {
-        hue = (b - r) / delta + 2;
+        hue = 60 * (b - r) + 120 * delta;
     } else {
-        hue = (r - g) / delta + 4;
+        hue = 60 * (r - g) + 240 * delta;
     }
-    const int degrees = static_cast<int>(std::lround(hue * 60));
-    return ((degrees % 360) + 360) % 360;
+    if (hue < 0) hue += 360 * delta;
+    return (2 * hue + delta) / (2 * delta) % 360;
 }
 
 int HexDigit(wchar_t c) {
@@ -39,26 +42,22 @@ double Linear(uint8_t channel) {
 }  // namespace
 
 Hsl ToHsl(const Rgb& color) {
-    const double r = color.r / 255.0, g = color.g / 255.0, b = color.b / 255.0;
-    const double max = std::max({r, g, b}), min = std::min({r, g, b});
-    const double delta = max - min;
-    const double l = (max + min) / 2;
-    const double s = delta == 0 ? 0 : delta / (1 - std::abs(2 * l - 1));
-    return {Hue(r, g, b, max, delta), Percent(s), Percent(l)};
+    const int max = std::max({color.r, color.g, color.b}), min = std::min({color.r, color.g, color.b});
+    const int delta = max - min;
+    const int s = delta == 0 ? 0 : Percent(delta, 255 - std::abs(max + min - 255));
+    return {Hue(color.r, color.g, color.b, max, delta), s, Percent(max + min, 2 * 255)};
 }
 
 Hsv ToHsv(const Rgb& color) {
-    const double r = color.r / 255.0, g = color.g / 255.0, b = color.b / 255.0;
-    const double max = std::max({r, g, b}), min = std::min({r, g, b});
-    const double delta = max - min;
-    return {Hue(r, g, b, max, delta), Percent(max == 0 ? 0 : delta / max), Percent(max)};
+    const int max = std::max({color.r, color.g, color.b}), min = std::min({color.r, color.g, color.b});
+    const int delta = max - min;
+    return {Hue(color.r, color.g, color.b, max, delta), max == 0 ? 0 : Percent(delta, max), Percent(max, 255)};
 }
 
 Cmyk ToCmyk(const Rgb& color) {
-    const double r = color.r / 255.0, g = color.g / 255.0, b = color.b / 255.0;
-    const double k = 1 - std::max({r, g, b});
-    if (k >= 1) return {0, 0, 0, 100};
-    return {Percent((1 - r - k) / (1 - k)), Percent((1 - g - k) / (1 - k)), Percent((1 - b - k) / (1 - k)), Percent(k)};
+    const int max = std::max({color.r, color.g, color.b});
+    if (max == 0) return {0, 0, 0, 100};
+    return {Percent(max - color.r, max), Percent(max - color.g, max), Percent(max - color.b, max), Percent(255 - max, 255)};
 }
 
 std::wstring Format(const Rgb& color, ColorFormat format) {

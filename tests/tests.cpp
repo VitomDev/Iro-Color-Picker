@@ -190,6 +190,22 @@ TEST(HuesNearRedStayInRange) {
     CHECK(hsl.h == 359);
 }
 
+TEST(HalvesAlwaysRoundUp) {
+    for (int value = 0; value <= 200; ++value) {
+        const uint8_t low = static_cast<uint8_t>(value);
+        // (200 - value) / 200: every odd value is exactly halfway between two percents.
+        const int percent = (200 - value + 1) / 2;
+        CHECK(ToCmyk({200, low, 200}).m == percent);
+        CHECK(ToHsv({200, low, low}).s == percent);
+    }
+    for (int value = 0; value <= 120; ++value) {
+        const uint8_t middle = static_cast<uint8_t>(value);
+        CHECK(ToHsl({120, middle, 0}).h == (value + 1) / 2);  // Half a degree per step
+        CHECK(ToHsv({120, 0, middle}).h == (720 - value + 1) / 2 % 360);
+        CHECK(ToHsv({0, 120, middle}).h == 120 + (value + 1) / 2);
+    }
+}
+
 TEST(HexIsParsedInEveryCommonForm) {
     CHECK(ParseHex(L"#1A73E8") == (Rgb{26, 115, 232}));
     CHECK(ParseHex(L"1a73e8") == (Rgb{26, 115, 232}));

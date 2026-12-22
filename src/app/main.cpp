@@ -11,7 +11,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int) {
     // One instance per user session. A second launch only tells the running
     // one, which explains where Iro is.
     HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\IroColorPicker.SingleInstance");
-    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+    const DWORD mutexError = GetLastError();
+    // Access denied: the running one was started as administrator.
+    if (mutexError == ERROR_ALREADY_EXISTS || (!mutex && mutexError == ERROR_ACCESS_DENIED)) {
         if (HWND running = FindWindowW(iro::kTrayWindowClass, nullptr); running && !startedAtSignIn) {
             PostMessageW(running, iro::WM_APP_ALREADY_RUNNING, 0, 0);
         }

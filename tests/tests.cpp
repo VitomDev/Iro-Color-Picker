@@ -265,6 +265,33 @@ TEST(RecentColorsIgnoreDamagedLines) {
     RecentColors(file).Clear();
 }
 
+TEST(RecentColorsSurviveAFileThatCannotBeRead) {
+    const fs::path path = TemporaryFile(L"recent-locked.txt");
+    RecentColors recents(path);
+    recents.Clear();
+    CHECK(recents.Add({1, 2, 3}));
+    // Another program has it open for itself.
+    HANDLE lock = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    CHECK(lock != INVALID_HANDLE_VALUE);
+    const bool added = recents.Add({4, 5, 6});
+    CloseHandle(lock);
+    CHECK(!added);
+    CHECK(recents.Load() == (std::vector<Rgb>{{1, 2, 3}}));
+    CHECK(recents.Add({4, 5, 6}));
+    CHECK(recents.Load().size() == 2);
+
+    // Nor when the new list cannot be written, and nothing is left behind.
+    fs::path temporary = path;
+    temporary += L".tmp";
+    SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_READONLY);
+    const bool replaced = recents.Add({7, 8, 9});
+    SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_NORMAL);
+    CHECK(!replaced);
+    CHECK(recents.Load().size() == 2);
+    CHECK(!fs::exists(temporary));
+    recents.Clear();
+}
+
 // --- Screen ---------------------------------------------------------------------------------
 
 TEST(PicksTheExactColorShownOnScreen) {

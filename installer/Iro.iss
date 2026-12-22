@@ -61,8 +61,10 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\Iro.exe"
 ; The usual "Launch" checkbox on the last page, checked by default. Iro
 ; starts once Finish is clicked.
 Filename: "{app}\Iro.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
-; Silent upgrades (Vitool Box) bring back an Iro that was running, quietly.
-Filename: "{app}\Iro.exe"; Parameters: "--background"; Flags: nowait; Check: WizardSilent and WasRunning
+; A silent first install starts it as well. Silent upgrades (Vitool Box) only
+; bring back an Iro that was running, quietly.
+Filename: "{app}\Iro.exe"; Flags: nowait; Check: WizardSilent and FreshInstall
+Filename: "{app}\Iro.exe"; Parameters: "--background"; Flags: nowait; Check: WizardSilent and not FreshInstall and WasRunning
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\{#AppName}"
@@ -95,6 +97,11 @@ end;
 function WasRunning: Boolean;
 begin
   Result := IroWasRunning;
+end;
+
+function FreshInstall: Boolean;
+begin
+  Result := not IsUpgrade;
 end;
 
 function InitializeSetup: Boolean;
